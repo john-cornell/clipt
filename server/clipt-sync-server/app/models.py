@@ -33,3 +33,29 @@ class GroupRecord(BaseModel):
 class GroupsPullResponse(BaseModel):
     groups: list[GroupRecord]
     latest_version: int
+
+
+class GroupVersionRecord(BaseModel):
+    group_id: str
+    version: int
+    updated_at: str
+    deleted: bool
+    size: int
+
+
+class GroupHistoryResponse(BaseModel):
+    versions: list[GroupVersionRecord]
+
+
+class GroupVersionContent(BaseModel):
+    group_id: str
+    version: int
+    ciphertext: str  # base64
+
+
+class KeyCheckResponse(BaseModel):
+    ciphertext: str | None  # base64, null until the first client sets it
+
+
+class KeyCheckRequest(BaseModel):
+    ciphertext: str  # base64

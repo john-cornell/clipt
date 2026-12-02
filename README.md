@@ -12,13 +12,14 @@ Each **CliptSetup.exe** link points at a file attached to that version’s [GitH
 
 | Version | Date | Installer | Notes |
 |---------|------|-----------|-------|
-| **1.17.0** | 2026-12-03 | [**CliptSetup.exe**](https://github.com/john-cornell/clipt/releases/download/v1.17.0/CliptSetup.exe) | **Edit** button on text clips in History and in saved groups: opens a dialog with the full text, saves only after you confirm, warns when the clip is on the clipboard now or when its formatting will be dropped (plain text only) |
+| **1.18.0** | 2026-12-03 | [**CliptSetup.exe**](https://github.com/john-cornell/clipt/releases/download/v1.18.0/CliptSetup.exe) | Group Sync: **Restore from sync…** brings back deleted groups or earlier versions (server keeps the last 50 per group); a wrong passphrase is refused at unlock; sync problems show on the Groups tab and one bad group no longer stops the rest. Needs the updated sync server |
 
 <details>
 <summary><strong>Previous releases</strong> (click to expand)</summary>
 
 | Version | Date | Installer | Notes |
 |---------|------|-----------|-------|
+| 1.17.0 | 2026-12-03 | [CliptSetup.exe](https://github.com/john-cornell/clipt/releases/download/v1.17.0/CliptSetup.exe) | **Edit** button on text clips in History and in saved groups: opens a dialog with the full text, saves only after you confirm, warns when the clip is on the clipboard now or when its formatting will be dropped (plain text only) |
 | 1.16.3 | 2026-09-09 | [CliptSetup.exe](https://github.com/john-cornell/clipt/releases/download/v1.16.3/CliptSetup.exe) | Fix: synced group clips showed their title as the content preview instead of the real text; existing groups are repaired on next launch |
 | 1.16.2 | 2026-09-09 | [CliptSetup.exe](https://github.com/john-cornell/clipt/releases/download/v1.16.2/CliptSetup.exe) | Fix: sync failed with "already started one or more requests" the second time you enabled or unlocked it |
 | 1.16.1 | 2026-09-09 | [CliptSetup.exe](https://github.com/john-cornell/clipt/releases/download/v1.16.1/CliptSetup.exe) | Fix: sync setup asked for the server URL and token on every launch; now only the passphrase |
@@ -106,6 +107,13 @@ Release assets match the filenames above (same links as the installer). If a lin
 - **Image Preview** - Click inline image thumbnails in history to open a full-size DPI-aware preview popup. **Save As** button lets you export the image to PNG, BMP, JPEG, GIF, or TIFF via a format-selection file dialog
 - **History Settings** - Configurable max entries (5/10/25/50), max storage size (50 MB -- unlimited), per-type filtering (text/image/files/other), and purge-on-startup option -- all from the tray right-click menu
 - **Clipboard Logging** - Tray right-click **Log level** supports Off, Warn, and Debug. Logs are written to `%LOCALAPPDATA%\Clipt\clipt.log` to diagnose clipboard change timing and dedup behavior
+
+### Group Sync
+
+- **Sync across PCs** - Saved groups sync between your PCs through your own sync server, end-to-end encrypted with a key made from your passphrase. The server only ever sees encrypted data. History and folders are not synced. Set up from the popup **≡** menu, **Sync…**
+- **Restore from sync** - **≡** menu, **Restore from sync…** lists every group the server has kept versions of, deleted ones first. Pick a version to see its clips, then restore it (asks first). The restored copy becomes the newest version on every PC, and the version it replaced stays in the list so a restore can be undone. The server keeps the last 50 versions of each group
+- **Passphrase check** - A mistyped passphrase is refused at unlock, so nothing gets uploaded with the wrong key
+- **Problems are shown** - If a group can't be uploaded (a saved clip file is missing) or a group from the server can't be read, it is skipped and left as it is, and a red **Sync problem** line appears on the Groups tab (hover for the full message)
 
 ### System Tray and Window Management
 

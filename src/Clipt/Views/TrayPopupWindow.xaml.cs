@@ -15,7 +15,7 @@ public partial class TrayPopupWindow : Window
     private const string PluginsTabHeader = "Plugins";
 
     private DateTime _lastHiddenUtc = DateTime.MinValue;
-    private bool _isEditDialogOpen;
+    private bool _isDialogOpen;
     private readonly ISettingsService? _settingsService;
     private readonly IGroupSyncService? _groupSyncService;
 
@@ -45,6 +45,12 @@ public partial class TrayPopupWindow : Window
 
         SubscribeToHistoryTab(viewModel.HistoryTab);
         TrackGroupsTab(viewModel.GroupsTab);
+
+        if (_groupSyncService is not null)
+        {
+            _groupSyncService.StatusChanged += (_, _) => Dispatcher.BeginInvoke(UpdateSyncProblem);
+            UpdateSyncProblem();
+        }
         MovePluginsTabToEnd();
         viewModel.PluginTrayTabsChanged += (_, _) => SyncPluginTrayTabs();
         viewModel.TrayTabShowMenuItemsChanged += (_, _) => RebuildShowTabsSubmenu();
@@ -241,8 +247,8 @@ public partial class TrayPopupWindow : Window
         if (((TrayPopupViewModel)DataContext).IsPinned)
             return;
 
-        // The edit dialog takes focus, the popup has to stay put as its owner
-        if (_isEditDialogOpen)
+        // A dialog takes focus, the popup has to stay put as its owner
+        if (_isDialogOpen)
             return;
 
         if (_subscribedHistoryTab?.DisplayEntries.Any(i => i.IsEditing) == true)
@@ -280,7 +286,50 @@ public partial class TrayPopupWindow : Window
         Activate();
 
         if (_groupSyncService?.IsUnlocked == true)
-            _ = _groupSyncService.SyncNowAsync();
+            _ = SyncOnOpenAsync(_groupSyncService);
+    }
+
+    private static async Task SyncOnOpenAsync(IGroupSyncService syncService)
+    {
+        try
+        {
+            await syncService.SyncNowAsync();
+        }
+        catch (Exception)
+        {
+            // Already in LastError, which the Groups tab shows
+        }
+    }
+
+    private void UpdateSyncProblem()
+    {
+        string? problem = _groupSyncService?.LastError;
+        SyncProblemText.Text = problem is null ? string.Empty : "Sync problem: " + problem.Split('\n')[0].Trim();
+        SyncProblemText.ToolTip = problem;
+        SyncProblemText.Visibility = problem is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void SyncRestoreMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (_groupSyncService is null)
+            return;
+
+        if (!_groupSyncService.IsUnlocked)
+        {
+            MessageBox.Show(this, "Set up or unlock sync first (Sync… in this menu).", "Clipt — Restore from sync",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        _isDialogOpen = true;
+        try
+        {
+            new GroupSyncRestoreWindow(_groupSyncService) { Owner = this }.ShowDialog();
+        }
+        finally
+        {
+            _isDialogOpen = false;
+        }
     }
 
     private void HistoryEntry_ToolTipOpening(object sender, ToolTipEventArgs e)
@@ -553,7 +602,7 @@ public partial class TrayPopupWindow : Window
 
     private async void EditClipText_Click(object sender, RoutedEventArgs e)
     {
-        if (_isEditDialogOpen || sender is not FrameworkElement element)
+        if (_isDialogOpen || sender is not FrameworkElement element)
             return;
 
         (Func<Task<ClipTextEditRequest?>>? load, CommunityToolkit.Mvvm.Input.IAsyncRelayCommand<string>? save) =
@@ -567,7 +616,7 @@ public partial class TrayPopupWindow : Window
         if (load is null || save is null)
             return;
 
-        _isEditDialogOpen = true;
+        _isDialogOpen = true;
         try
         {
             ClipTextEditRequest? request = await load();
@@ -584,7 +633,7 @@ public partial class TrayPopupWindow : Window
         }
         finally
         {
-            _isEditDialogOpen = false;
+            _isDialogOpen = false;
         }
     }
 
@@ -593,8 +642,16 @@ public partial class TrayPopupWindow : Window
         if (_groupSyncService is null)
             return;
 
-        var dialog = new GroupSyncSetupWindow(_groupSyncService) { Owner = this };
-        dialog.ShowDialog();
+        _isDialogOpen = true;
+        try
+        {
+            var dialog = new GroupSyncSetupWindow(_groupSyncService) { Owner = this };
+            dialog.ShowDialog();
+        }
+        finally
+        {
+            _isDialogOpen = false;
+        }
     }
 
     private void MoveToFolderButton_Click(object sender, RoutedEventArgs e)

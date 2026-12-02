@@ -99,6 +99,9 @@
                             <MenuItem Header="Sync&#x2026;"
                                       Click="SyncMenuItem_Click"
                                       ToolTip="Set up or manage end-to-end encrypted group sync" />
+                            <MenuItem Header="Restore from sync&#x2026;"
+                                      Click="SyncRestoreMenuItem_Click"
+                                      ToolTip="Bring back a deleted group, or an earlier version of one, from the sync server" />
                             <Separator />
                             <MenuItem Header="Clear">
                                 <MenuItem Header="Clear selected&#x2026;"
@@ -864,10 +867,15 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0"
-                                       Text="{Binding StatusText}"
-                                       Foreground="{DynamicResource ForegroundDimBrush}"
-                                       FontSize="11" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding StatusText}"
+                                           Foreground="{DynamicResource ForegroundDimBrush}"
+                                           FontSize="11" />
+                                <TextBlock x:Name="SyncProblemText"
+                                           Foreground="{DynamicResource AccentRoseBrush}"
+                                           FontSize="10" TextTrimming="CharacterEllipsis"
+                                           Visibility="Collapsed" />
+                            </StackPanel>
                             <Button Grid.Column="1"
                                     Content="New folder&#x2026;"
                                     Command="{Binding CreateFolderCommand}"

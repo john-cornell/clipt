@@ -156,4 +156,74 @@ public class GroupSyncApiClientTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => client.GetKdfAsync());
     }
+
+    private static GroupSyncApiClient ConfiguredClient(StubHttpMessageHandler handler)
+    {
+        var client = new GroupSyncApiClient(new HttpClient(handler));
+        client.Configure(new Uri("https://sync.example.com/"), "t");
+        return client;
+    }
+
+    [Fact]
+    public async Task GetKeyCheckAsync_OldServerWithoutTheRoute_ThrowsOutdated()
+    {
+        var client = ConfiguredClient(new StubHttpMessageHandler { Respond = _ => new HttpResponseMessage(HttpStatusCode.NotFound) });
+
+        await Assert.ThrowsAsync<GroupSyncServerOutdatedException>(() => client.GetKeyCheckAsync());
+    }
+
+    [Fact]
+    public async Task GetKeyCheckAsync_NotSetYet_ReturnsNull()
+    {
+        var client = ConfiguredClient(new StubHttpMessageHandler { Respond = _ => JsonResponse(HttpStatusCode.OK, new { ciphertext = (string?)null }) });
+
+        Assert.Null(await client.GetKeyCheckAsync());
+    }
+
+    [Fact]
+    public async Task SetKeyCheckAsync_AlreadySet_ThrowsConflict()
+    {
+        var client = ConfiguredClient(new StubHttpMessageHandler { Respond = _ => new HttpResponseMessage(HttpStatusCode.Conflict) });
+
+        await Assert.ThrowsAsync<GroupSyncConflictException>(() => client.SetKeyCheckAsync([1]));
+    }
+
+    [Fact]
+    public async Task GetHistoryAsync_ParsesVersionsAsUtc()
+    {
+        var handler = new StubHttpMessageHandler
+        {
+            Respond = _ => JsonResponse(HttpStatusCode.OK, new
+            {
+                versions = new[]
+                {
+                    new { group_id = "g1", version = 5, updated_at = "2026-12-03T01:02:03+00:00", deleted = true, size = 42 },
+                },
+            }),
+        };
+        var client = ConfiguredClient(handler);
+
+        IReadOnlyList<GroupSyncVersionInfo> history = await client.GetHistoryAsync();
+
+        GroupSyncVersionInfo v = Assert.Single(history);
+        Assert.Equal(new Uri("https://sync.example.com/history"), handler.LastRequest!.RequestUri);
+        Assert.Equal(("g1", 5, true, 42L), (v.GroupId, v.Version, v.Deleted, v.SizeBytes));
+        Assert.Equal(new DateTime(2026, 12, 3, 1, 2, 3, DateTimeKind.Utc), v.UpdatedUtc);
+        Assert.Equal(DateTimeKind.Utc, v.UpdatedUtc.Kind);
+    }
+
+    [Fact]
+    public async Task GetHistoryVersionAsync_DecodesCiphertext()
+    {
+        var handler = new StubHttpMessageHandler
+        {
+            Respond = _ => JsonResponse(HttpStatusCode.OK, new { group_id = "g 1", version = 2, ciphertext = Convert.ToBase64String([8, 9]) }),
+        };
+        var client = ConfiguredClient(handler);
+
+        byte[] content = await client.GetHistoryVersionAsync("g 1", 2);
+
+        Assert.Equal(new byte[] { 8, 9 }, content);
+        Assert.Equal("/history/g%201/2", handler.LastRequest!.RequestUri!.AbsolutePath);
+    }
 }

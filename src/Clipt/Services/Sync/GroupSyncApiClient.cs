@@ -102,6 +102,69 @@ public sealed class GroupSyncApiClient : IGroupSyncApiClient
         return dto.Version;
     }
 
+    public async Task<byte[]?> GetKeyCheckAsync(CancellationToken cancellationToken = default)
+    {
+        HttpResponseMessage response = await SendAsync(HttpMethod.Get, "key-check", content: null, cancellationToken).ConfigureAwait(false);
+        ThrowIfOutdated(response);
+        response.EnsureSuccessStatusCode();
+
+        KeyCheckDto dto = await response.Content.ReadFromJsonAsync<KeyCheckDto>(cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("Server returned an empty /key-check response.");
+        return dto.Ciphertext is null ? null : Convert.FromBase64String(dto.Ciphertext);
+    }
+
+    public async Task SetKeyCheckAsync(byte[] ciphertext, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(ciphertext);
+
+        HttpResponseMessage response = await SendAsync(
+            HttpMethod.Put, "key-check", JsonContent.Create(new KeyCheckDto(Convert.ToBase64String(ciphertext))), cancellationToken).ConfigureAwait(false);
+        ThrowIfOutdated(response);
+        if (response.StatusCode == HttpStatusCode.Conflict)
+            throw new GroupSyncConflictException();
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task<IReadOnlyList<GroupSyncVersionInfo>> GetHistoryAsync(CancellationToken cancellationToken = default)
+    {
+        HttpResponseMessage response = await SendAsync(HttpMethod.Get, "history", content: null, cancellationToken).ConfigureAwait(false);
+        ThrowIfOutdated(response);
+        response.EnsureSuccessStatusCode();
+
+        HistoryDto dto = await response.Content.ReadFromJsonAsync<HistoryDto>(cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("Server returned an empty /history response.");
+        return dto.Versions
+            .Select(v => new GroupSyncVersionInfo(
+                v.GroupId,
+                v.Version,
+                DateTime.TryParse(v.UpdatedAt, null, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out DateTime utc)
+                    ? utc
+                    : DateTime.MinValue,
+                v.Deleted,
+                v.Size))
+            .ToList();
+    }
+
+    public async Task<byte[]> GetHistoryVersionAsync(string groupId, int version, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(groupId);
+
+        HttpResponseMessage response = await SendAsync(
+            HttpMethod.Get, $"history/{Uri.EscapeDataString(groupId)}/{version}", content: null, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+
+        HistoryVersionDto dto = await response.Content.ReadFromJsonAsync<HistoryVersionDto>(cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("Server returned an empty history version response.");
+        return Convert.FromBase64String(dto.Ciphertext);
+    }
+
+    // An old server has no such route at all, which FastAPI answers with a bare 404
+    private static void ThrowIfOutdated(HttpResponseMessage response)
+    {
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            throw new GroupSyncServerOutdatedException();
+    }
+
     private Task<HttpResponseMessage> SendAsync(
         HttpMethod method, string relativePath, HttpContent? content, CancellationToken cancellationToken)
     {
@@ -138,6 +201,22 @@ public sealed class GroupSyncApiClient : IGroupSyncApiClient
 
     private sealed record DeleteRequestDto(
         [property: JsonPropertyName("based_on_version")] int BasedOnVersion);
+
+    private sealed record KeyCheckDto(
+        [property: JsonPropertyName("ciphertext")] string? Ciphertext);
+
+    private sealed record HistoryDto(
+        [property: JsonPropertyName("versions")] List<HistoryVersionInfoDto> Versions);
+
+    private sealed record HistoryVersionInfoDto(
+        [property: JsonPropertyName("group_id")] string GroupId,
+        [property: JsonPropertyName("version")] int Version,
+        [property: JsonPropertyName("updated_at")] string UpdatedAt,
+        [property: JsonPropertyName("deleted")] bool Deleted,
+        [property: JsonPropertyName("size")] long Size);
+
+    private sealed record HistoryVersionDto(
+        [property: JsonPropertyName("ciphertext")] string Ciphertext);
 
     private sealed record UpsertResponseDto(
         [property: JsonPropertyName("id")] string Id,
