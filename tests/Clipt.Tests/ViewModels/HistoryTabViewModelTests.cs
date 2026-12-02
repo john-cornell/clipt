@@ -1698,4 +1698,69 @@ public class HistoryTabViewModelTests
         var item = Assert.Single(vm.DisplayEntries);
         Assert.True(item.CanShowBlockOwner);
     }
+    [Fact]
+    public async Task SaveEditedText_LiveTopEntry_ReplacesAndPushesToClipboard()
+    {
+        var entries = new[] { CreateEntry("top", "old", ContentType.Text), CreateEntry("older", "x", ContentType.Text) };
+        _historyMock.Setup(h => h.Entries).Returns(entries);
+        _historyMock.Setup(h => h.IsClipboardStateStale).Returns(false);
+        _historyMock.Setup(h => h.ReplaceTextAsync("top", "new")).ReturnsAsync(true);
+        _historyMock.Setup(h => h.RestoreAsync("top")).ReturnsAsync(new ClipboardSnapshot
+        {
+            Timestamp = DateTime.UtcNow,
+            SequenceNumber = 1,
+            OwnerProcessName = "test",
+            OwnerProcessId = 1,
+            Formats = ClipboardHistoryService.BuildUnicodeTextFormats("new"),
+        });
+        var vm = CreateVm();
+
+        await vm.SaveEditedTextAsync("top", "new");
+
+        _historyMock.Verify(h => h.ReplaceTextAsync("top", "new"), Times.Once);
+        _clipboardMock.Verify(c => c.SetClipboardText("new", It.IsAny<nint>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task SaveEditedText_OlderEntry_DoesNotTouchClipboard()
+    {
+        var entries = new[] { CreateEntry("top", "a", ContentType.Text), CreateEntry("older", "b", ContentType.Text) };
+        _historyMock.Setup(h => h.Entries).Returns(entries);
+        _historyMock.Setup(h => h.ReplaceTextAsync("older", "new")).ReturnsAsync(true);
+        var vm = CreateVm();
+
+        await vm.SaveEditedTextAsync("older", "new");
+
+        _historyMock.Verify(h => h.ReplaceTextAsync("older", "new"), Times.Once);
+        _clipboardMock.Verify(c => c.SetClipboardText(It.IsAny<string>(), It.IsAny<nint>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SaveEditedText_TopEntryButClipboardStale_DoesNotTouchClipboard()
+    {
+        _historyMock.Setup(h => h.Entries).Returns(new[] { CreateEntry("top", "a", ContentType.Text) });
+        _historyMock.Setup(h => h.IsClipboardStateStale).Returns(true);
+        _historyMock.Setup(h => h.ReplaceTextAsync("top", "new")).ReturnsAsync(true);
+        var vm = CreateVm();
+
+        await vm.SaveEditedTextAsync("top", "new");
+
+        _clipboardMock.Verify(c => c.SetClipboardText(It.IsAny<string>(), It.IsAny<nint>()), Times.Never);
+    }
+
+    [Fact]
+    public void Refresh_OnlyTextEntriesCanBeEdited()
+    {
+        _historyMock.Setup(h => h.Entries).Returns(new[]
+        {
+            CreateEntry("t", "text", ContentType.Text),
+            CreateEntry("i", "image", ContentType.Image),
+        });
+        var vm = CreateVm();
+
+        vm.Refresh();
+
+        Assert.True(vm.DisplayEntries[0].CanEditText);
+        Assert.False(vm.DisplayEntries[1].CanEditText);
+    }
 }

@@ -20,6 +20,13 @@ public interface IClipboardHistoryService : IDisposable
     Task RemoveAsync(string entryId);
     Task RemoveByOwnerProcessAsync(string ownerProcessName);
     Task RenameAsync(string entryId, string newName);
+
+    /// <summary>
+    /// Replaces a text entry's content with <paramref name="newText"/>, stored as plain text only (any
+    /// HTML/RTF etc is dropped). Keeps its id, position and a user-given name; an auto name is rebuilt.
+    /// Does not touch the live clipboard. Returns false when the entry is missing or not text.
+    /// </summary>
+    Task<bool> ReplaceTextAsync(string entryId, string newText);
     Task PromoteAsync(string entryId);
     /// <summary>
     /// Moves the entry one position in the given direction (-1 = toward index 0, +1 = toward end).

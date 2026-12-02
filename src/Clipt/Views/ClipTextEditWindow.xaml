@@ -1,0 +1,73 @@
+<Window x:Class="Clipt.Views.ClipTextEditWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Clipt — Edit clip"
+        Width="640" Height="440" MinWidth="380" MinHeight="260"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Background="{DynamicResource BackgroundBrush}">
+    <Window.InputBindings>
+        <KeyBinding Key="S" Modifiers="Control" Command="ApplicationCommands.Save" />
+    </Window.InputBindings>
+    <Window.CommandBindings>
+        <CommandBinding Command="ApplicationCommands.Save" Executed="SaveCommand_Executed" CanExecute="SaveCommand_CanExecute" />
+    </Window.CommandBindings>
+
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,8">
+            <TextBlock x:Name="ClipNameText" FontSize="14" FontWeight="SemiBold"
+                       Foreground="{DynamicResource ForegroundBrush}" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="LocationText" FontSize="11" Margin="0,2,0,0"
+                       Foreground="{DynamicResource ForegroundDimBrush}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="1">
+            <Border x:Name="LiveBanner" Visibility="Collapsed" Margin="0,0,0,6" Padding="8,5" CornerRadius="4"
+                    BorderThickness="1" BorderBrush="{DynamicResource AccentAmberBrush}">
+                <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource AccentAmberBrush}"
+                           Text="This is what's on your clipboard right now. Saving changes what you paste next." />
+            </Border>
+            <Border x:Name="LostFormatsBanner" Visibility="Collapsed" Margin="0,0,0,6" Padding="8,5" CornerRadius="4"
+                    BorderThickness="1" BorderBrush="{DynamicResource AccentAmberBrush}">
+                <TextBlock x:Name="LostFormatsText" TextWrapping="Wrap" FontSize="11"
+                           Foreground="{DynamicResource AccentAmberBrush}" />
+            </Border>
+        </StackPanel>
+
+        <TextBox x:Name="EditorBox" Grid.Row="2"
+                 AcceptsReturn="True" AcceptsTab="True"
+                 TextWrapping="Wrap"
+                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                 FontFamily="Consolas" FontSize="12" Padding="4"
+                 TextChanged="EditorBox_TextChanged" />
+
+        <Grid Grid.Row="3" Margin="0,10,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <CheckBox x:Name="WrapCheckBox" Grid.Column="0" Content="Wrap" IsChecked="True" VerticalAlignment="Center"
+                      Checked="WrapCheckBox_Changed" Unchecked="WrapCheckBox_Changed" />
+            <TextBlock x:Name="StatusText" Grid.Column="1" Margin="12,0" VerticalAlignment="Center" FontSize="11"
+                       Foreground="{DynamicResource ForegroundDimBrush}" />
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal">
+                <Button x:Name="RevertButton" Content="Revert" Padding="10,4" Margin="0,0,8,0"
+                        ToolTip="Put the original text back in the editor" Click="RevertButton_Click" />
+                <Button Content="Cancel" Padding="10,4" Margin="0,0,8,0" IsCancel="True" />
+                <Button x:Name="SaveButton" Content="Save&#x2026;" Padding="12,4"
+                        ToolTip="Save the edited text (Ctrl+S). You'll be asked to confirm."
+                        Command="ApplicationCommands.Save" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

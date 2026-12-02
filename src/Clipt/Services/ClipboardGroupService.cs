@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
@@ -645,6 +646,129 @@ public sealed class ClipboardGroupService : IClipboardGroupService
 
         GroupsChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    public async Task<ImmutableArray<ClipboardFormatInfo>?> ReadGroupEntryFormatsAsync(string groupId, string entryId)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(groupId);
+        ArgumentException.ThrowIfNullOrEmpty(entryId);
+
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            string blobPath = GetGroupEntryBlobPath(groupId, entryId);
+            if (!File.Exists(blobPath))
+                return null;
+
+            byte[] blob = await File.ReadAllBytesAsync(blobPath).ConfigureAwait(false);
+            return ClipboardHistoryService.DeserializeFormats(blob);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException or IOException)
+        {
+            LogWarn($"ReadGroupEntryFormatsAsync: could not read entry '{entryId}' in group '{groupId}' — {ex.Message}");
+            return null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<bool> ReplaceGroupEntryTextAsync(string groupId, string entryId, string newText)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(groupId);
+        ArgumentException.ThrowIfNullOrEmpty(entryId);
+        ArgumentNullException.ThrowIfNull(newText);
+
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            int groupIdx = _groups.FindIndex(g => g.Id == groupId);
+            if (groupIdx < 0)
+            {
+                LogWarn($"ReplaceGroupEntryTextAsync: group '{groupId}' not found");
+                return false;
+            }
+
+            ClipboardGroup group = _groups[groupIdx];
+            List<ArchivedGroupEntryInfo> entries = group.Entries.ToList();
+            int entryIdx = entries.FindIndex(e => e.Id == entryId);
+            if (entryIdx < 0 || entries[entryIdx].ContentType != ContentType.Text)
+            {
+                LogWarn($"ReplaceGroupEntryTextAsync: entry '{entryId}' in group '{groupId}' missing or not text");
+                return false;
+            }
+
+            ArchivedGroupEntryInfo old = entries[entryIdx];
+            string blobPath = GetGroupEntryBlobPath(groupId, entryId);
+
+            // The old blob is only needed to tell whether the name was still the auto one
+            string? oldDefaultName = null;
+            if (File.Exists(blobPath))
+            {
+                try
+                {
+                    byte[] oldBlob = await File.ReadAllBytesAsync(blobPath).ConfigureAwait(false);
+                    oldDefaultName = ClipboardHistoryService.BuildDefaultName(
+                        ToSnapshot(old, ClipboardHistoryService.DeserializeFormats(oldBlob)), ContentType.Text);
+                }
+                catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException or IOException)
+                {
+                }
+            }
+
+            ClipboardSnapshot edited = ToSnapshot(old, ClipboardHistoryService.BuildUnicodeTextFormats(newText));
+            byte[] blobData = ClipboardHistoryService.SerializeSnapshot(edited);
+            Directory.CreateDirectory(Path.GetDirectoryName(blobPath)!);
+            await File.WriteAllBytesAsync(blobPath, blobData).ConfigureAwait(false);
+
+            entries[entryIdx] = old with
+            {
+                Name = old.Name == oldDefaultName
+                    ? ClipboardHistoryService.BuildDefaultName(edited, ContentType.Text)
+                    : old.Name,
+                Summary = ClipboardHistoryService.BuildSummary(edited),
+                DataSizeBytes = blobData.LongLength,
+                ContentHash = ClipboardHistoryService.ComputeContentHash(edited),
+            };
+
+            _groups[groupIdx] = new ClipboardGroup
+            {
+                Id = group.Id,
+                Name = group.Name,
+                CreatedUtc = group.CreatedUtc,
+                FolderId = group.FolderId,
+                EntryIds = group.EntryIds,
+                Entries = entries,
+            };
+
+            await WriteGroupsFileAsync(new Dictionary<string, List<ArchivedGroupEntryDto>>(StringComparer.Ordinal)
+            {
+                [groupId] = entries.Select(ToArchivedDto).ToList(),
+            }).ConfigureAwait(false);
+            LogDebug($"ReplaceGroupEntryTextAsync: replaced text of entry '{entryId}' in group '{groupId}' ({blobData.LongLength} bytes)");
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        GroupsChanged?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    private string GetGroupEntryBlobPath(string groupId, string entryId) =>
+        Path.Combine(_groupArchiveRootDirectory, groupId, "blobs", entryId + ".bin");
+
+    private static ClipboardSnapshot ToSnapshot(
+        ArchivedGroupEntryInfo entry,
+        ImmutableArray<ClipboardFormatInfo> formats) => new()
+    {
+        Timestamp = entry.TimestampUtc,
+        SequenceNumber = entry.SequenceNumber,
+        OwnerProcessName = entry.OwnerProcess,
+        OwnerProcessId = entry.OwnerPid,
+        Formats = formats,
+    };
 
     public async Task DeleteGroupEntryAsync(string groupId, string entryId)
     {

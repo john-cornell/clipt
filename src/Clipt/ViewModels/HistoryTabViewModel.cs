@@ -478,6 +478,12 @@ public sealed partial class HistoryTabViewModel : ObservableObject
                 LoadUnicodeTextForSummaryExpandAsync = entry.ContentType == ContentType.Text
                     ? () => LoadEntryUnicodeTextAsync(entryId)
                     : null,
+                LoadTextForEditAsync = entry.ContentType == ContentType.Text
+                    ? () => LoadEntryForEditAsync(entryId)
+                    : null,
+                SaveEditedTextCommand = entry.ContentType == ContentType.Text
+                    ? new AsyncRelayCommand<string>(text => SaveEditedTextAsync(entryId, text!))
+                    : null,
             };
 
             if (canBlockOwner)
@@ -629,6 +635,43 @@ public sealed partial class HistoryTabViewModel : ObservableObject
             return;
 
         await _historyService.RenameAsync(entryId, trimmed).ConfigureAwait(false);
+    }
+
+    /// <summary>The top entry is the live clipboard unless something changed the clipboard behind our back.</summary>
+    private bool IsLiveClipboardEntry(string entryId) =>
+        _historyService.Entries.Count > 0
+        && _historyService.Entries[0].Id == entryId
+        && !_historyService.IsClipboardStateStale;
+
+    internal async Task<ClipTextEditRequest?> LoadEntryForEditAsync(string entryId)
+    {
+        ClipboardHistoryEntry? entry = _historyService.Entries.FirstOrDefault(e => e.Id == entryId);
+        if (entry is null || entry.ContentType != ContentType.Text)
+            return null;
+
+        ClipboardSnapshot? snapshot = await _historyService.RestoreAsync(entryId).ConfigureAwait(true);
+        if (snapshot is null)
+            return null;
+
+        bool isLive = IsLiveClipboardEntry(entryId);
+        return new ClipTextEditRequest(
+            entry.Name,
+            isLive ? "History · on the clipboard now" : "History",
+            ClipboardHistoryService.ExtractUnicodeText(snapshot.Formats) ?? string.Empty,
+            ClipboardHistoryService.FormatsLostByTextEdit(snapshot.Formats),
+            isLive);
+    }
+
+    internal async Task SaveEditedTextAsync(string entryId, string newText)
+    {
+        // Checked before the write, the write itself doesn't touch the clipboard
+        bool wasLive = IsLiveClipboardEntry(entryId);
+
+        if (!await _historyService.ReplaceTextAsync(entryId, newText).ConfigureAwait(false))
+            return;
+
+        if (wasLive)
+            await RestoreSnapshotToClipboard(entryId).ConfigureAwait(false);
     }
 
     private async Task<string?> LoadEntryUnicodeTextAsync(string entryId)
@@ -840,6 +883,14 @@ public sealed partial class HistoryEntryDisplayItem : ObservableObject
     public bool IsLast { get; init; }
 
     public Func<Task<string?>>? LoadUnicodeTextForSummaryExpandAsync { get; init; }
+
+    /// <summary>Text entries only. Loads what the edit dialog shows; null if the clip can't be read.</summary>
+    public Func<Task<ClipTextEditRequest?>>? LoadTextForEditAsync { get; init; }
+
+    /// <summary>Text entries only. Writes confirmed edited text back (and to the clipboard if this is the live entry).</summary>
+    public IAsyncRelayCommand<string>? SaveEditedTextCommand { get; init; }
+
+    public bool CanEditText => SaveEditedTextCommand is not null;
 
     [ObservableProperty]
     private bool _isEditing;

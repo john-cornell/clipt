@@ -1103,4 +1103,90 @@ public class ClipboardGroupServiceTests : IDisposable
 
         Assert.True(raised);
     }
+    private static byte[] SerializedTextBlob(string text, bool withHtml = false)
+    {
+        var formats = ClipboardHistoryService.BuildUnicodeTextFormats(text);
+        if (withHtml)
+        {
+            byte[] html = System.Text.Encoding.UTF8.GetBytes("<b>" + text + "</b>");
+            formats = formats.Add(new ClipboardFormatInfo
+            {
+                FormatId = 0xC0FF,
+                FormatName = "HTML Format",
+                IsStandard = false,
+                DataSize = html.Length,
+                Memory = new MemoryInfo("0x0", "0x0", html.Length, []),
+                RawData = html,
+            });
+        }
+
+        return ClipboardHistoryService.SerializeSnapshot(new ClipboardSnapshot
+        {
+            Timestamp = DateTime.UtcNow,
+            SequenceNumber = 1,
+            OwnerProcessName = "test",
+            OwnerProcessId = 1,
+            Formats = formats,
+        });
+    }
+
+    [Fact]
+    public async Task ReplaceGroupEntryTextAsync_ReplacesBlobAndMetadata_AndPersists()
+    {
+        var svc = CreateService();
+        await SeedHistoryEntryAsync("a", name: "Keep this name");
+        await SeedHistoryEntryAsync("b", name: "Other", summary: "other-summary");
+        await svc.SaveGroupAsync("G", new[] { "a", "b" });
+        string groupId = svc.Groups[0].Id;
+        string entryId = svc.Groups[0].EntryIds[0];
+        string blobPath = Path.Combine(_tempDir, "groups", groupId, "blobs", entryId + ".bin");
+        await File.WriteAllBytesAsync(blobPath, SerializedTextBlob("old text", withHtml: true));
+        bool raised = false;
+        svc.GroupsChanged += (_, _) => raised = true;
+
+        bool replaced = await svc.ReplaceGroupEntryTextAsync(groupId, entryId, "new text");
+
+        Assert.True(replaced);
+        Assert.True(raised);
+        var svc2 = CreateService();
+        await svc2.LoadAsync();
+        ArchivedGroupEntryInfo edited = svc2.Groups[0].Entries[0];
+        Assert.Equal(entryId, edited.Id);
+        Assert.Equal("Keep this name", edited.Name);
+        Assert.Equal("new text", edited.Summary);
+        Assert.Equal("other-summary", svc2.Groups[0].Entries[1].Summary);
+
+        var formats = await svc2.ReadGroupEntryFormatsAsync(groupId, entryId);
+        ClipboardFormatInfo only = Assert.Single(formats!.Value);
+        Assert.Equal(ClipboardConstants.CF_UNICODETEXT, only.FormatId);
+        Assert.Equal("new text", ClipboardHistoryService.ExtractUnicodeText(formats.Value));
+    }
+
+    [Fact]
+    public async Task ReplaceGroupEntryTextAsync_AutoName_IsRebuilt()
+    {
+        var svc = CreateService();
+        await SeedHistoryEntryAsync("a", name: "old text");
+        await svc.SaveGroupAsync("G", new[] { "a" });
+        string groupId = svc.Groups[0].Id;
+        string entryId = svc.Groups[0].EntryIds[0];
+        await File.WriteAllBytesAsync(
+            Path.Combine(_tempDir, "groups", groupId, "blobs", entryId + ".bin"),
+            SerializedTextBlob("old text"));
+
+        await svc.ReplaceGroupEntryTextAsync(groupId, entryId, "fresh words");
+
+        Assert.Equal("fresh words", svc.Groups[0].Entries[0].Name);
+    }
+
+    [Fact]
+    public async Task ReplaceGroupEntryTextAsync_UnknownEntry_ReturnsFalse()
+    {
+        var svc = CreateService();
+        await SeedHistoryEntryAsync("a");
+        await svc.SaveGroupAsync("G", new[] { "a" });
+
+        Assert.False(await svc.ReplaceGroupEntryTextAsync(svc.Groups[0].Id, "ghost", "x"));
+        Assert.False(await svc.ReplaceGroupEntryTextAsync("ghost-group", "ghost", "x"));
+    }
 }

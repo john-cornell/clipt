@@ -2013,4 +2013,101 @@ public class ClipboardHistoryServiceTests : IDisposable
         await svc.MoveAsync(svc.Entries[0].Id, -1);
         Assert.False(raised);
     }
+    [Fact]
+    public async Task ReplaceTextAsync_ReplacesContent_KeepsIdPositionAndCustomName()
+    {
+        using var svc = CreateService();
+        await svc.LoadAsync();
+        await svc.AddAsync(CreateTextSnapshot("older", seqNum: 1));
+        await svc.AddAsync(CreateTextSnapshot("newer", seqNum: 2));
+        string id = svc.Entries[1].Id;
+        await svc.RenameAsync(id, "My snippet");
+
+        bool replaced = await svc.ReplaceTextAsync(id, "edited\r\nsecond line");
+
+        Assert.True(replaced);
+        Assert.Equal(id, svc.Entries[1].Id);
+        Assert.Equal("My snippet", svc.Entries[1].Name);
+        Assert.Equal("edited second line", svc.Entries[1].Summary);
+        ClipboardSnapshot? restored = await svc.RestoreAsync(id);
+        Assert.Equal("edited\r\nsecond line", ClipboardHistoryService.ExtractUnicodeText(restored!.Formats));
+        Assert.Equal(ClipboardHistoryService.ComputeContentHash(restored), svc.Entries[1].ContentHash);
+    }
+
+    [Fact]
+    public async Task ReplaceTextAsync_AutoName_IsRebuiltFromNewText()
+    {
+        using var svc = CreateService();
+        await svc.LoadAsync();
+        await svc.AddAsync(CreateTextSnapshot("original text", seqNum: 1));
+        string id = svc.Entries[0].Id;
+        Assert.Equal("original text", svc.Entries[0].Name);
+
+        await svc.ReplaceTextAsync(id, "brand new");
+
+        Assert.Equal("brand new", svc.Entries[0].Name);
+    }
+
+    [Fact]
+    public async Task ReplaceTextAsync_DropsExtraFormats_AndPersistsAcrossReload()
+    {
+        string id;
+        {
+            using var svc = CreateService();
+            await svc.LoadAsync();
+            await svc.AddAsync(CreateTextSnapshotWithExtraRawFormat("rich", seqNum: 1));
+            id = svc.Entries[0].Id;
+            await svc.ReplaceTextAsync(id, "plain now");
+        }
+
+        using var reloaded = CreateService();
+        await reloaded.LoadAsync();
+        ClipboardSnapshot? restored = await reloaded.RestoreAsync(id);
+        ClipboardFormatInfo only = Assert.Single(restored!.Formats);
+        Assert.Equal(ClipboardConstants.CF_UNICODETEXT, only.FormatId);
+        Assert.Equal("plain now", ClipboardHistoryService.ExtractUnicodeText(restored.Formats));
+        Assert.Equal("plain now", reloaded.Entries[0].Summary);
+    }
+
+    [Fact]
+    public async Task ReplaceTextAsync_RaisesEntriesChanged()
+    {
+        using var svc = CreateService();
+        await svc.LoadAsync();
+        await svc.AddAsync(CreateTextSnapshot("x", seqNum: 1));
+        bool raised = false;
+        svc.EntriesChanged += (_, _) => raised = true;
+
+        await svc.ReplaceTextAsync(svc.Entries[0].Id, "y");
+
+        Assert.True(raised);
+    }
+
+    [Fact]
+    public async Task ReplaceTextAsync_NonTextOrUnknown_ReturnsFalseAndChangesNothing()
+    {
+        using var svc = CreateService();
+        await svc.LoadAsync();
+        await svc.AddAsync(CreateImageSnapshot(seqNum: 1));
+        string imageId = svc.Entries[0].Id;
+        string hashBefore = svc.Entries[0].ContentHash;
+
+        Assert.False(await svc.ReplaceTextAsync(imageId, "nope"));
+        Assert.False(await svc.ReplaceTextAsync("ghost", "nope"));
+        Assert.Equal(hashBefore, svc.Entries[0].ContentHash);
+        Assert.Equal(ContentType.Image, svc.Entries[0].ContentType);
+    }
+
+    [Fact]
+    public void FormatsLostByTextEdit_IgnoresPlainTextVariants()
+    {
+        ClipboardSnapshot snapshot = CreateTextSnapshotWithExtraRawFormat("x");
+        var withSynth = snapshot.Formats.Add(CreateFormat(ClipboardConstants.CF_TEXT, "CF_TEXT", [0x78, 0], isStandard: true));
+
+        IReadOnlyList<string> lost = ClipboardHistoryService.FormatsLostByTextEdit(withSynth);
+
+        Assert.Single(lost);
+        Assert.DoesNotContain("CF_TEXT", lost);
+        Assert.DoesNotContain("CF_UNICODETEXT", lost);
+    }
 }

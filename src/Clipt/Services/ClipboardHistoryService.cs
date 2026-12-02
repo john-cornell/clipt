@@ -616,6 +616,113 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
         }
     }
 
+    public async Task<bool> ReplaceTextAsync(string entryId, string newText)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(entryId);
+        ArgumentNullException.ThrowIfNull(newText);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            int idx = _entries.FindIndex(e => e.Id == entryId);
+            if (idx < 0)
+                return false;
+
+            ClipboardHistoryEntry old = _entries[idx];
+            if (old.ContentType != ContentType.Text)
+                return false;
+
+            // The old blob is only needed to tell whether the name was still the auto one
+            string? oldDefaultName = null;
+            string blobPath = GetBlobPath(old.Id);
+            if (File.Exists(blobPath))
+            {
+                try
+                {
+                    byte[] oldBlob = await File.ReadAllBytesAsync(blobPath).ConfigureAwait(false);
+                    oldDefaultName = BuildDefaultName(DeserializeSnapshot(oldBlob, old), ContentType.Text);
+                }
+                catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException or IOException)
+                {
+                }
+            }
+
+            var edited = new ClipboardSnapshot
+            {
+                Timestamp = old.TimestampUtc,
+                SequenceNumber = old.SequenceNumber,
+                OwnerProcessName = old.OwnerProcess,
+                OwnerProcessId = old.OwnerPid,
+                Formats = BuildUnicodeTextFormats(newText),
+            };
+
+            EnsureDirectoriesExist();
+            byte[] blobData = SerializeSnapshot(edited);
+            await File.WriteAllBytesAsync(blobPath, blobData).ConfigureAwait(false);
+
+            _entries[idx] = new ClipboardHistoryEntry
+            {
+                Id = old.Id,
+                Name = old.Name == oldDefaultName ? BuildDefaultName(edited, ContentType.Text) : old.Name,
+                TimestampUtc = old.TimestampUtc,
+                SequenceNumber = old.SequenceNumber,
+                OwnerProcess = old.OwnerProcess,
+                OwnerPid = old.OwnerPid,
+                Summary = BuildSummary(edited),
+                ContentType = ContentType.Text,
+                DataSizeBytes = blobData.LongLength,
+                ContentHash = ComputeContentHash(edited),
+            };
+
+            await WriteIndexAsync().ConfigureAwait(false);
+            if (_logger.Level >= AppLogLevel.Debug)
+                _logger.Debug($"ReplaceTextAsync: id={entryId} blobBytes={blobData.LongLength}");
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        EntriesChanged?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    /// <summary>A text-only clip: just CF_UNICODETEXT, null terminated. Windows makes CF_TEXT etc from it on paste.</summary>
+    internal static ImmutableArray<ClipboardFormatInfo> BuildUnicodeTextFormats(string text)
+    {
+        byte[] raw = Encoding.Unicode.GetBytes(text + "\0");
+        return
+        [
+            new ClipboardFormatInfo
+            {
+                FormatId = ClipboardConstants.CF_UNICODETEXT,
+                FormatName = "CF_UNICODETEXT",
+                IsStandard = true,
+                DataSize = raw.Length,
+                Memory = new MemoryInfo("0x0", "0x0", raw.Length, []),
+                RawData = raw,
+            },
+        ];
+    }
+
+    /// <summary>
+    /// Formats a text edit throws away (HTML, RTF and so on), so the edit dialog can say so up front.
+    /// The plain text variants Windows makes from CF_UNICODETEXT don't count.
+    /// </summary>
+    internal static IReadOnlyList<string> FormatsLostByTextEdit(ImmutableArray<ClipboardFormatInfo> formats) =>
+        formats
+            .Where(f => f.FormatId is not (ClipboardConstants.CF_UNICODETEXT or ClipboardConstants.CF_TEXT
+                or ClipboardConstants.CF_OEMTEXT or ClipboardConstants.CF_LOCALE))
+            .Select(f => f.FormatName)
+            .ToList();
+
+    internal static string? ExtractUnicodeText(ImmutableArray<ClipboardFormatInfo> formats)
+    {
+        ClipboardFormatInfo? unicode = formats.FirstOrDefault(f => f.FormatId == ClipboardConstants.CF_UNICODETEXT);
+        return unicode is null ? null : DecodeUtf16Truncated(unicode.RawData, int.MaxValue);
+    }
+
     public async Task RestoreGroupAsync(IReadOnlyList<string> entryIds, GroupRestoreMode mode)
     {
         ArgumentNullException.ThrowIfNull(entryIds);

@@ -209,6 +209,12 @@ public sealed partial class GroupsTabViewModel : ObservableObject
                     RenameCommand = new AsyncRelayCommand<string>(newName => _groupService.RenameGroupEntryAsync(gid, entryId, newName!)),
                     DeleteCommand = new AsyncRelayCommand(() => _groupService.DeleteGroupEntryAsync(gid, entryId)),
                     RestoreCommand = new AsyncRelayCommand(() => RestoreEntryIdsAsync([entryId], GroupRestoreMode.AddToTop)),
+                    LoadTextForEditAsync = entryInfo.ContentType == ContentType.Text
+                        ? () => LoadGroupEntryForEditAsync(gid, g.Name, entryInfo)
+                        : null,
+                    SaveEditedTextCommand = entryInfo.ContentType == ContentType.Text
+                        ? new AsyncRelayCommand<string>(text => _groupService.ReplaceGroupEntryTextAsync(gid, entryId, text!))
+                        : null,
                     MoveUpCommand = isFirstEntry
                         ? null
                         : new AsyncRelayCommand(() => _groupService.MoveGroupEntryAsync(gid, entryId, -1)),
@@ -292,6 +298,24 @@ public sealed partial class GroupsTabViewModel : ObservableObject
     private async Task DeleteGroupAsync(string groupId)
     {
         await _groupService.DeleteGroupAsync(groupId).ConfigureAwait(false);
+    }
+
+    internal async Task<ClipTextEditRequest?> LoadGroupEntryForEditAsync(
+        string groupId,
+        string groupName,
+        ArchivedGroupEntryInfo entry)
+    {
+        var formats = await _groupService.ReadGroupEntryFormatsAsync(groupId, entry.Id).ConfigureAwait(true);
+        if (formats is not { } read)
+            return null;
+
+        // A saved clip is never the live clipboard, restoring it to history makes a new copy
+        return new ClipTextEditRequest(
+            entry.Name,
+            $"Saved group \"{groupName}\"",
+            ClipboardHistoryService.ExtractUnicodeText(read) ?? string.Empty,
+            ClipboardHistoryService.FormatsLostByTextEdit(read),
+            IsLiveClipboard: false);
     }
 
     private async Task ExportGroupWithDialogAsync(string groupId, string groupName)
@@ -528,6 +552,14 @@ public sealed partial class GroupEntryDisplayItem : ObservableObject
 
     /// <summary>Restores just this one clip to the top of history (and the live clipboard) — does not touch the rest of history.</summary>
     public required IAsyncRelayCommand RestoreCommand { get; init; }
+
+    /// <summary>Text clips only. Loads what the edit dialog shows; null if the clip can't be read.</summary>
+    public Func<Task<ClipTextEditRequest?>>? LoadTextForEditAsync { get; init; }
+
+    /// <summary>Text clips only. Writes confirmed edited text back into the saved group.</summary>
+    public IAsyncRelayCommand<string>? SaveEditedTextCommand { get; init; }
+
+    public bool CanEditText => SaveEditedTextCommand is not null;
 
     /// <summary>Non-null except at the boundary of the group's clip list.</summary>
     public IAsyncRelayCommand? MoveUpCommand { get; init; }

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Clipt.Models;
 
 namespace Clipt.Services;
@@ -62,6 +63,16 @@ public interface IClipboardGroupService
     /// deletes the whole group (and its archive folder) instead of leaving a 0-item group behind.
     /// </summary>
     Task DeleteGroupEntryAsync(string groupId, string entryId);
+
+    /// <summary>Reads the clipboard formats stored for one archived clip, or null when the clip or its blob is missing.</summary>
+    Task<ImmutableArray<ClipboardFormatInfo>?> ReadGroupEntryFormatsAsync(string groupId, string entryId);
+
+    /// <summary>
+    /// Replaces one archived text clip's content with <paramref name="newText"/>, stored as plain text only.
+    /// Keeps its id, position and a user-given name; an auto name is rebuilt. Returns false when the clip
+    /// is missing or not text.
+    /// </summary>
+    Task<bool> ReplaceGroupEntryTextAsync(string groupId, string entryId, string newText);
 
     /// <summary>
     /// Reorders a clip within its group. direction: -1 toward index 0, +1 toward the end. No-op at a

@@ -15,6 +15,7 @@ public partial class TrayPopupWindow : Window
     private const string PluginsTabHeader = "Plugins";
 
     private DateTime _lastHiddenUtc = DateTime.MinValue;
+    private bool _isEditDialogOpen;
     private readonly ISettingsService? _settingsService;
     private readonly IGroupSyncService? _groupSyncService;
 
@@ -238,6 +239,10 @@ public partial class TrayPopupWindow : Window
     private void OnDeactivated(object? sender, EventArgs e)
     {
         if (((TrayPopupViewModel)DataContext).IsPinned)
+            return;
+
+        // The edit dialog takes focus, the popup has to stay put as its owner
+        if (_isEditDialogOpen)
             return;
 
         if (_subscribedHistoryTab?.DisplayEntries.Any(i => i.IsEditing) == true)
@@ -543,6 +548,43 @@ public partial class TrayPopupWindow : Window
         {
             section.IsEditing = false;
             e.Handled = true;
+        }
+    }
+
+    private async void EditClipText_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isEditDialogOpen || sender is not FrameworkElement element)
+            return;
+
+        (Func<Task<ClipTextEditRequest?>>? load, CommunityToolkit.Mvvm.Input.IAsyncRelayCommand<string>? save) =
+            element.DataContext switch
+            {
+                HistoryEntryDisplayItem h => (h.LoadTextForEditAsync, h.SaveEditedTextCommand),
+                GroupEntryDisplayItem g => (g.LoadTextForEditAsync, g.SaveEditedTextCommand),
+                _ => (null, null),
+            };
+
+        if (load is null || save is null)
+            return;
+
+        _isEditDialogOpen = true;
+        try
+        {
+            ClipTextEditRequest? request = await load();
+            if (request is null)
+            {
+                MessageBox.Show(this, "Couldn't read this clip's text.", "Clipt — Edit clip",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var dialog = new ClipTextEditWindow(request) { Owner = this };
+            if (dialog.ShowDialog() == true)
+                await save.ExecuteAsync(dialog.EditedText);
+        }
+        finally
+        {
+            _isEditDialogOpen = false;
         }
     }
 
