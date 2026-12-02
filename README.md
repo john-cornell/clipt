@@ -12,13 +12,20 @@ Each **CliptSetup.exe** link points at a file attached to that version’s [GitH
 
 | Version | Date | Installer | Notes |
 |---------|------|-----------|-------|
-| **1.15.1** | 2026-08-14 | [**CliptSetup.exe**](https://github.com/john-cornell/clipt/releases/download/v1.15.1/CliptSetup.exe) | Complete UI redesign to match Spoon's modern Obsidian / Raycast aesthetic (dark/light themes, indigo/cyan gradients, rounded cards, elevated surfaces, modern controls, and refined tray flyout); Tray popup is now drag-resizable with bottom-right grip and persistent window dimensions; fixed group name visibility and compact group row actions |
+| **1.17.0** | 2026-12-03 | [**CliptSetup.exe**](https://github.com/john-cornell/clipt/releases/download/v1.17.0/CliptSetup.exe) | **Edit** button on text clips in History and in saved groups: opens a dialog with the full text, saves only after you confirm, warns when the clip is on the clipboard now or when its formatting will be dropped (plain text only) |
 
 <details>
 <summary><strong>Previous releases</strong> (click to expand)</summary>
 
 | Version | Date | Installer | Notes |
 |---------|------|-----------|-------|
+| 1.16.3 | 2026-09-09 | [CliptSetup.exe](https://github.com/john-cornell/clipt/releases/download/v1.16.3/CliptSetup.exe) | Fix: synced group clips showed their title as the content preview instead of the real text; existing groups are repaired on next launch |
+| 1.16.2 | 2026-09-09 | [CliptSetup.exe](https://github.com/john-cornell/clipt/releases/download/v1.16.2/CliptSetup.exe) | Fix: sync failed with "already started one or more requests" the second time you enabled or unlocked it |
+| 1.16.1 | 2026-09-09 | [CliptSetup.exe](https://github.com/john-cornell/clipt/releases/download/v1.16.1/CliptSetup.exe) | Fix: sync setup asked for the server URL and token on every launch; now only the passphrase |
+| 1.16.0 | 2026-09-09 | [CliptSetup.exe](https://github.com/john-cornell/clipt/releases/download/v1.16.0/CliptSetup.exe) | **Group Sync**: saved groups sync across devices, end-to-end encrypted (passphrase-derived AES-256 key, the server never sees plain text). Set up from the popup options menu, **Sync…**. Folders are not synced |
+| 1.15.3 | 2026-09-08 | [CliptSetup.exe](https://github.com/john-cornell/clipt/releases/download/v1.15.3/CliptSetup.exe) | Fix: moving, renaming or deleting a clip inside an open group no longer collapses the group |
+| 1.15.2 | 2026-09-03 | [CliptSetup.exe](https://github.com/john-cornell/clipt/releases/download/v1.15.2/CliptSetup.exe) | Restore one clip from a saved group to the top of history; PasswordGroup plugin names saved entries "Password"; group names stand out in accent colour and bold |
+| 1.15.1 | 2026-08-14 | none, shipped in 1.15.2 | Complete UI redesign to match Spoon's modern Obsidian / Raycast aesthetic (dark/light themes, indigo/cyan gradients, rounded cards, elevated surfaces, modern controls, and refined tray flyout); Tray popup is now drag-resizable with bottom-right grip and persistent window dimensions; fixed group name visibility and compact group row actions |
 | 1.14.21 | 2026-08-14 | [CliptSetup.exe](https://github.com/john-cornell/clipt/releases/download/v1.14.21/CliptSetup.exe) | Groups tab: expand a group to see, rename, delete, and reorder its individual saved clips; group/clip name tooltips now show the full (untruncated) name plus a **Click to rename** line; removed the experimental name-column resize splitter (name column is auto-width again, keeping the delete/move-to-folder buttons always visible) |
 | 1.14.15 | 2026-06-04 | [CliptSetup.exe](https://github.com/john-cornell/clipt/releases/download/v1.14.15/CliptSetup.exe) | **Add to group** plugin: select history items and add them to an existing saved group; **enable/disable plugins** via checkbox in Plugins tab (persisted); **Show tabs** menu now lists Plugins first then plugin-added tabs; new `ICliptHistoryActionPlugin` interface and `Clipt.Plugins.SaveToGroup` project |
 | 1.14.13 | 2026-06-02 | [CliptSetup.exe](https://github.com/john-cornell/clipt/releases/download/v1.14.13/CliptSetup.exe) | Fix collapsed startup/tray crash (Owner Blocker on UI thread); history type label left + owner footer spans full width; tray left-click and taskbar button restore popup/full window |
