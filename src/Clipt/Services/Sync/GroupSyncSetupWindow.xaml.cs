@@ -54,7 +54,7 @@ public partial class GroupSyncSetupWindow : Window
             {
                 if (string.IsNullOrWhiteSpace(ServerUrlBox.Text) || !Uri.TryCreate(ServerUrlBox.Text.Trim(), UriKind.Absolute, out Uri? serverUrl))
                 {
-                    ShowError("Enter a valid server URL, e.g. https://clipt.monkeyskin.au/");
+                    ShowError("Enter a valid server URL, e.g. https://sync.example.com/");
                     return;
                 }
 

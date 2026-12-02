@@ -829,7 +829,7 @@ WantedBy=multi-user.target
 ```nginx
 server {
     listen 80;
-    server_name sync.monkeyskin.au;
+    server_name sync.example.com;
 
     location / {
         proxy_pass http://127.0.0.1:8100;
@@ -854,13 +854,13 @@ limit_req_zone $binary_remote_addr zone=clipt_sync_zone:10m rate=5r/s;
 ```markdown
 # Clipt Sync Server — Deployment
 
-Run entirely on the Ubuntu VPS (`vps-1ecd20d4`, `monkeyskin.au`), over SSH. Built and tested locally first — see the test suite under `tests/` (`python -m pytest -v`).
+Run entirely on the Ubuntu VPS (`your-vps`, `example.com`), over SSH. Built and tested locally first — see the test suite under `tests/` (`python -m pytest -v`).
 
 ## 1. Copy the code to the box
 
 From your workstation:
 \```bash
-scp -r server/clipt-sync-server ubuntu@monkeyskin.au:~/clipt-sync-server
+scp -r server/clipt-sync-server ubuntu@example.com:~/clipt-sync-server
 \```
 
 ## 2. Install and set up a virtualenv (on the box)
@@ -903,25 +903,25 @@ sudo systemctl reload nginx
 ## 6. Get a TLS certificate
 
 \```bash
-sudo certbot --nginx -d sync.monkeyskin.au
+sudo certbot --nginx -d sync.example.com
 \```
 (Matches how the existing subdomains on this box already got their certs — no new certbot setup needed.)
 
 ## 7. Verify from any machine
 
 \```bash
-curl -I https://sync.monkeyskin.au/kdf
+curl -I https://sync.example.com/kdf
 # expect 401 (no token supplied) — confirms nginx + the service are both up
 
-curl -H "Authorization: Bearer <the token from step 3>" https://sync.monkeyskin.au/kdf
+curl -H "Authorization: Bearer <the token from step 3>" https://sync.example.com/kdf
 # expect 200 with salt + argon2 params
 \```
 
 ## Updating the deployed code later
 
 \```bash
-scp -r server/clipt-sync-server ubuntu@monkeyskin.au:~/clipt-sync-server
-ssh ubuntu@monkeyskin.au 'cd ~/clipt-sync-server && .venv/bin/pip install -r requirements.txt && sudo systemctl restart clipt-sync'
+scp -r server/clipt-sync-server ubuntu@example.com:~/clipt-sync-server
+ssh ubuntu@example.com 'cd ~/clipt-sync-server && .venv/bin/pip install -r requirements.txt && sudo systemctl restart clipt-sync'
 \```
 ```
 

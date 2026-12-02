@@ -415,8 +415,8 @@ public class SettingsServiceTests : IDisposable
     {
         var service = new SettingsService();
 
-        service.SaveGroupSyncServerUrl("https://sync.monkeyskin.au/");
-        Assert.Equal("https://sync.monkeyskin.au/", service.LoadGroupSyncServerUrl());
+        service.SaveGroupSyncServerUrl("https://sync.example.com/");
+        Assert.Equal("https://sync.example.com/", service.LoadGroupSyncServerUrl());
 
         service.SaveGroupSyncServerUrl(null);
         Assert.Null(service.LoadGroupSyncServerUrl());

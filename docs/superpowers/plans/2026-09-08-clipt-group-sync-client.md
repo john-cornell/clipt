@@ -1279,8 +1279,8 @@ public void SaveAndLoadGroupSyncServerUrl_RoundTrips()
 {
     var service = new SettingsService();
 
-    service.SaveGroupSyncServerUrl("https://sync.monkeyskin.au/");
-    Assert.Equal("https://sync.monkeyskin.au/", service.LoadGroupSyncServerUrl());
+    service.SaveGroupSyncServerUrl("https://sync.example.com/");
+    Assert.Equal("https://sync.example.com/", service.LoadGroupSyncServerUrl());
 
     service.SaveGroupSyncServerUrl(null);
     Assert.Null(service.LoadGroupSyncServerUrl());
@@ -2117,7 +2117,7 @@ public partial class GroupSyncSetupWindow : Window
         {
             if (string.IsNullOrWhiteSpace(ServerUrlBox.Text) || !Uri.TryCreate(ServerUrlBox.Text.Trim(), UriKind.Absolute, out Uri? serverUrl))
             {
-                ShowError("Enter a valid server URL, e.g. https://sync.monkeyskin.au/");
+                ShowError("Enter a valid server URL, e.g. https://sync.example.com/");
                 return;
             }
 

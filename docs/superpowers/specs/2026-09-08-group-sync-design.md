@@ -14,7 +14,7 @@ Sync Clipt's saved **Groups** (not the live clipboard History) across multiple W
 
 ## Architecture
 
-The Ubuntu box (`vps-1ecd20d4`, public IP, domain `monkeyskin.au`) already runs nginx directly terminating TLS for other subdomains (confirmed via `curl -I` showing `Server: nginx/1.28.3 (Ubuntu)`, no CDN/tunnel in front) and an existing gunicorn app on `127.0.0.1:8000`. No VPN/tunnel software is needed — this is a public VPS, not a NAT'd home box.
+The Ubuntu box (`your-vps`, public IP, domain `example.com`) already runs nginx directly terminating TLS for other subdomains (confirmed via `curl -I` showing `Server: nginx/1.28.3 (Ubuntu)`, no CDN/tunnel in front) and an existing gunicorn app on `127.0.0.1:8000`. No VPN/tunnel software is needed — this is a public VPS, not a NAT'd home box.
 
 The sync API is one more service on that box, following the same pattern as the existing gunicorn app:
 
@@ -102,7 +102,7 @@ New `GroupSyncService` in Clipt, alongside the existing `ClipboardGroupService`.
 ## Deployment
 
 - New systemd unit running gunicorn (uvicorn workers) bound to `127.0.0.1:<port>`, matching the existing gunicorn app's pattern on this box.
-- New nginx server block for the chosen subdomain (e.g. `sync.monkeyskin.au`), TLS via certbot like the existing sites, `proxy_pass` to that port.
+- New nginx server block for the chosen subdomain (e.g. `sync.example.com`), TLS via certbot like the existing sites, `proxy_pass` to that port.
 - SQLite file lives on local disk; back it up the same way as anything else on the box (out of scope for this spec — assume existing box backup practice covers it, or note as a follow-up if there isn't one).
 
 ## Testing
