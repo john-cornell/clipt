@@ -23,6 +23,13 @@ public interface ITrayIconService : IDisposable
     /// </summary>
     void SetShowTabsMenuToggleHandler(Action<string?, bool>? handler);
 
+    /// <summary>
+    /// Hooks the tray's "Change Hotkey" item up to the real hotkey registration.
+    /// <paramref name="suspend"/> drops the hotkey while the picker is open; <paramref name="apply"/>
+    /// registers a combo and returns false when another app owns it.
+    /// </summary>
+    void SetPasteMenuHotkeyHandlers(Action suspend, Func<PasteMenuHotkey, bool> apply);
+
     /// <summary>Rebuilds Show tabs submenu entries (Plugins + plugin tray tabs).</summary>
     void RebuildShowTabsMenu(IReadOnlyList<TrayTabShowMenuEntry> entries);
 

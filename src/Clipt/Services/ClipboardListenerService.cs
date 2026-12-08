@@ -16,8 +16,42 @@ public sealed class ClipboardListenerService : IDisposable
         _logger = logger;
     }
 
+    private const int PasteMenuHotkeyId = 0x434C; // "CL", any id unique within this window works
+    private bool _pasteMenuHotkeyRegistered;
+
     public event EventHandler? ClipboardChanged;
     public event EventHandler<SecondInstanceActivateEventArgs>? SecondInstanceActivateRequested;
+    public event EventHandler? PasteMenuHotkeyPressed;
+
+    /// <summary>
+    /// Registers <paramref name="hotkey"/> system-wide, replacing any earlier paste menu hotkey.
+    /// Returns false when another app already owns that combo (no hotkey is left registered then).
+    /// </summary>
+    public bool RegisterPasteMenuHotkey(PasteMenuHotkey hotkey)
+    {
+        ArgumentNullException.ThrowIfNull(hotkey);
+        UnregisterPasteMenuHotkey();
+
+        if (_hwndSource is null || !hotkey.IsValid)
+            return false;
+
+        _pasteMenuHotkeyRegistered = NativeMethods.RegisterHotKey(
+            _hwndSource.Handle,
+            PasteMenuHotkeyId,
+            hotkey.Modifiers | NativeMethods.MOD_NOREPEAT,
+            hotkey.VirtualKey);
+        return _pasteMenuHotkeyRegistered;
+    }
+
+    /// <summary>Drops the paste menu hotkey, e.g. while the user is picking a new one.</summary>
+    public void UnregisterPasteMenuHotkey()
+    {
+        if (_hwndSource is null || !_pasteMenuHotkeyRegistered)
+            return;
+
+        NativeMethods.UnregisterHotKey(_hwndSource.Handle, PasteMenuHotkeyId);
+        _pasteMenuHotkeyRegistered = false;
+    }
 
     public nint Hwnd => _hwndSource?.Handle ?? 0;
 
@@ -57,6 +91,13 @@ public sealed class ClipboardListenerService : IDisposable
             return 0;
         }
 
+        if (msg == NativeMethods.WM_HOTKEY && (int)wParam == PasteMenuHotkeyId)
+        {
+            PasteMenuHotkeyPressed?.Invoke(this, EventArgs.Empty);
+            handled = true;
+            return 0;
+        }
+
         if (msg == ClipboardConstants.WM_CLIPBOARDUPDATE)
         {
             if (_logger.Level >= AppLogLevel.Debug)
@@ -82,6 +123,9 @@ public sealed class ClipboardListenerService : IDisposable
 
         if (_hwndSource is not null)
         {
+            if (_pasteMenuHotkeyRegistered)
+                NativeMethods.UnregisterHotKey(_hwndSource.Handle, PasteMenuHotkeyId);
+
             NativeMethods.RemoveClipboardFormatListener(_hwndSource.Handle);
             _hwndSource.RemoveHook(WndProc);
             _hwndSource.Dispose();

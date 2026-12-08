@@ -25,6 +25,10 @@ public class TrayIconServiceTests
         mock.Setup(s => s.LoadShowBlockerTrayTab()).Returns(true);
         mock.Setup(s => s.IsPluginTrayTabVisible(It.IsAny<string>())).Returns(true);
         mock.Setup(s => s.SaveRunOnStartup(It.IsAny<bool>())).Returns(true);
+        mock.Setup(s => s.LoadPasteMenuHotkey()).Returns(PasteMenuHotkey.Default);
+        mock.Setup(s => s.LoadPasteMenuMode()).Returns(PasteMenuMode.PasteAndKeep);
+        mock.Setup(s => s.LoadPasteMenuLayout()).Returns(PasteMenuLayout.AllSubmenus);
+        mock.Setup(s => s.LoadPasteOnlyGraceMs()).Returns(SettingsService.DefaultPasteOnlyGraceMs);
         return mock;
     }
 

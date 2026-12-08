@@ -24,6 +24,18 @@ public sealed class TrayIconService : ITrayIconService
     private WinForms.ToolStripMenuItem? _formatOversizeModeSubmenuRoot;
     private WinForms.ToolStripMenuItem? _logLevelSubmenuRoot;
     private WinForms.ToolStripMenuItem? _showTabsSubmenuRoot;
+    private WinForms.ToolStripMenuItem? _pasteMenuSubmenuRoot;
+    private WinForms.ToolStripMenuItem? _pasteMenuHistoryOnlyItem;
+    private WinForms.ToolStripMenuItem? _pasteAndKeepItem;
+    private WinForms.ToolStripMenuItem? _pasteOnlyItem;
+    private WinForms.ToolStripMenuItem? _pasteMenuHotkeyItem;
+    private WinForms.ToolStripMenuItem? _pasteOnlyGraceSubmenuRoot;
+    private WinForms.ToolStripMenuItem? _pasteMenuLayoutSubmenuRoot;
+    private WinForms.ToolStripMenuItem? _pasteOnlyGraceCustomItem;
+    private Action? _suspendPasteMenuHotkey;
+    private Func<PasteMenuHotkey, bool>? _applyPasteMenuHotkey;
+
+    private static readonly int[] PasteOnlyGraceOptionsMs = [200, 400, 750, 1000, 1500];
     private Action<string?, bool>? _onShowTabToggled;
     private Action<bool>? _syncClearClipboardPreference;
     private bool _disposed;
@@ -114,6 +126,12 @@ public sealed class TrayIconService : ITrayIconService
         _onShowTabToggled = handler;
     }
 
+    public void SetPasteMenuHotkeyHandlers(Action suspend, Func<PasteMenuHotkey, bool> apply)
+    {
+        _suspendPasteMenuHotkey = suspend;
+        _applyPasteMenuHotkey = apply;
+    }
+
     public void RebuildShowTabsMenu(IReadOnlyList<TrayTabShowMenuEntry> entries)
     {
         if (_showTabsSubmenuRoot is null)
@@ -180,6 +198,8 @@ public sealed class TrayIconService : ITrayIconService
         menu.Items.Add(BuildShowInNotificationSubmenu());
 
         menu.Items.Add(BuildHistoryTypeSubmenu());
+
+        menu.Items.Add(BuildPasteMenuSubmenu());
 
         menu.Items.Add(new WinForms.ToolStripSeparator());
 
@@ -265,10 +285,273 @@ public sealed class TrayIconService : ITrayIconService
                 || ReferenceEquals(owner, _formatCaptureCapSubmenuRoot)
                 || ReferenceEquals(owner, _formatOversizeModeSubmenuRoot)
                 || ReferenceEquals(owner, _logLevelSubmenuRoot)
-                || ReferenceEquals(owner, _showTabsSubmenuRoot);
+                || ReferenceEquals(owner, _showTabsSubmenuRoot)
+                || ReferenceEquals(owner, _pasteMenuSubmenuRoot)
+                || ReferenceEquals(owner, _pasteOnlyGraceSubmenuRoot)
+                || ReferenceEquals(owner, _pasteMenuLayoutSubmenuRoot);
         }
 
-        return false;
+        return ReferenceEquals(clicked, _pasteMenuSubmenuRoot);
+    }
+
+    private WinForms.ToolStripMenuItem BuildPasteMenuSubmenu()
+    {
+        PasteMenuHotkey hotkey = _settingsService.LoadPasteMenuHotkey();
+        var parent = new WinForms.ToolStripMenuItem(FormatPasteMenuLabel(hotkey));
+        parent.DropDownDirection = WinForms.ToolStripDropDownDirection.Left;
+        _pasteMenuSubmenuRoot = parent;
+
+        _pasteMenuHotkeyItem = new WinForms.ToolStripMenuItem(FormatHotkeyItemLabel(hotkey));
+        _pasteMenuHotkeyItem.Click += OnChangePasteMenuHotkeyClicked;
+        parent.DropDownItems.Add(_pasteMenuHotkeyItem);
+
+        _pasteMenuHistoryOnlyItem = new WinForms.ToolStripMenuItem("Show History Only (No Groups)")
+        {
+            Checked = _settingsService.LoadPasteMenuHistoryOnly(),
+        };
+        _pasteMenuHistoryOnlyItem.Click += OnPasteMenuHistoryOnlyToggle;
+        parent.DropDownItems.Add(_pasteMenuHistoryOnlyItem);
+
+        parent.DropDownItems.Add(BuildPasteMenuLayoutSubmenu());
+
+        parent.DropDownItems.Add(new WinForms.ToolStripSeparator());
+
+        PasteMenuMode mode = _settingsService.LoadPasteMenuMode();
+        _pasteAndKeepItem = new WinForms.ToolStripMenuItem("Paste and Put on Clipboard")
+        {
+            Checked = mode == PasteMenuMode.PasteAndKeep,
+            Tag = PasteMenuMode.PasteAndKeep,
+        };
+        _pasteAndKeepItem.Click += OnPasteMenuModeClicked;
+        parent.DropDownItems.Add(_pasteAndKeepItem);
+
+        _pasteOnlyItem = new WinForms.ToolStripMenuItem("Paste Only (Leave Clipboard Alone)")
+        {
+            Checked = mode == PasteMenuMode.PasteOnly,
+            Tag = PasteMenuMode.PasteOnly,
+        };
+        _pasteOnlyItem.Click += OnPasteMenuModeClicked;
+        parent.DropDownItems.Add(_pasteOnlyItem);
+
+        parent.DropDownItems.Add(BuildPasteOnlyGraceSubmenu());
+
+        return parent;
+    }
+
+    private static readonly (string Label, PasteMenuLayout Layout)[] PasteMenuLayoutOptions =
+    [
+        ("Everything in Submenus", PasteMenuLayout.AllSubmenus),
+        ("History at Top, Groups in Submenus", PasteMenuLayout.HistoryAtTop),
+        ("Everything on One Level", PasteMenuLayout.OneLevel),
+    ];
+
+    private WinForms.ToolStripMenuItem BuildPasteMenuLayoutSubmenu()
+    {
+        var parent = new WinForms.ToolStripMenuItem("Layout");
+        parent.DropDownDirection = WinForms.ToolStripDropDownDirection.Left;
+        _pasteMenuLayoutSubmenuRoot = parent;
+        PasteMenuLayout current = _settingsService.LoadPasteMenuLayout();
+
+        foreach ((string label, PasteMenuLayout layout) in PasteMenuLayoutOptions)
+        {
+            var item = new WinForms.ToolStripMenuItem(label)
+            {
+                Checked = layout == current,
+                Tag = layout,
+            };
+            item.Click += OnPasteMenuLayoutClicked;
+            parent.DropDownItems.Add(item);
+        }
+
+        return parent;
+    }
+
+    private void OnPasteMenuLayoutClicked(object? sender, EventArgs e)
+    {
+        if (sender is not WinForms.ToolStripMenuItem { Tag: PasteMenuLayout layout } || _pasteMenuLayoutSubmenuRoot is null)
+            return;
+
+        _settingsService.SavePasteMenuLayout(layout);
+        foreach (WinForms.ToolStripItem item in _pasteMenuLayoutSubmenuRoot.DropDownItems)
+        {
+            if (item is WinForms.ToolStripMenuItem { Tag: PasteMenuLayout itemLayout } mi)
+                mi.Checked = itemLayout == layout;
+        }
+    }
+
+    private static string FormatPasteMenuLabel(PasteMenuHotkey hotkey) => $"Paste Menu ({hotkey.Label})";
+
+    private static string FormatHotkeyItemLabel(PasteMenuHotkey hotkey) => $"Change Hotkey ({hotkey.Label})…";
+
+    private WinForms.ToolStripMenuItem BuildPasteOnlyGraceSubmenu()
+    {
+        var parent = new WinForms.ToolStripMenuItem("Paste Only: Wait Before Restoring Clipboard");
+        parent.DropDownDirection = WinForms.ToolStripDropDownDirection.Left;
+        _pasteOnlyGraceSubmenuRoot = parent;
+
+        foreach (int ms in PasteOnlyGraceOptionsMs)
+        {
+            var item = new WinForms.ToolStripMenuItem($"{ms} ms") { Tag = ms };
+            item.Click += OnPasteOnlyGraceOptionClicked;
+            parent.DropDownItems.Add(item);
+        }
+
+        parent.DropDownItems.Add(new WinForms.ToolStripSeparator());
+
+        _pasteOnlyGraceCustomItem = new WinForms.ToolStripMenuItem();
+        _pasteOnlyGraceCustomItem.Click += OnCustomPasteOnlyGraceClicked;
+        parent.DropDownItems.Add(_pasteOnlyGraceCustomItem);
+
+        SyncPasteOnlyGraceMenuChecks();
+        return parent;
+    }
+
+    private void SyncPasteOnlyGraceMenuChecks()
+    {
+        if (_pasteOnlyGraceSubmenuRoot is null)
+            return;
+
+        int current = _settingsService.LoadPasteOnlyGraceMs();
+        bool isPreset = false;
+        foreach (WinForms.ToolStripItem item in _pasteOnlyGraceSubmenuRoot.DropDownItems)
+        {
+            if (item is WinForms.ToolStripMenuItem { Tag: int ms } mi)
+            {
+                mi.Checked = ms == current;
+                isPreset |= mi.Checked;
+            }
+        }
+
+        if (_pasteOnlyGraceCustomItem is not null)
+        {
+            _pasteOnlyGraceCustomItem.Checked = !isPreset;
+            _pasteOnlyGraceCustomItem.Text = isPreset ? "Custom (ms)…" : $"Custom: {current} ms…";
+        }
+    }
+
+    private void OnPasteOnlyGraceOptionClicked(object? sender, EventArgs e)
+    {
+        if (sender is not WinForms.ToolStripMenuItem { Tag: int ms })
+            return;
+
+        _settingsService.SavePasteOnlyGraceMs(ms);
+        SyncPasteOnlyGraceMenuChecks();
+    }
+
+    private void OnCustomPasteOnlyGraceClicked(object? sender, EventArgs e)
+    {
+        using var form = new WinForms.Form
+        {
+            Text = "Paste Only wait",
+            FormBorderStyle = WinForms.FormBorderStyle.FixedDialog,
+            MinimizeBox = false,
+            MaximizeBox = false,
+            ShowInTaskbar = false,
+            StartPosition = WinForms.FormStartPosition.CenterScreen,
+            ClientSize = new Size(340, 110),
+        };
+
+        var label = new WinForms.Label
+        {
+            Text = "Milliseconds to wait before restoring the clipboard:",
+            Location = new Point(12, 14),
+            AutoSize = true,
+        };
+
+        var nud = new WinForms.NumericUpDown
+        {
+            Location = new Point(12, 40),
+            Width = 160,
+            Minimum = SettingsService.MinPasteOnlyGraceMs,
+            Maximum = SettingsService.MaxPasteOnlyGraceMs,
+            DecimalPlaces = 0,
+            Increment = 50,
+            Value = _settingsService.LoadPasteOnlyGraceMs(),
+        };
+
+        var ok = new WinForms.Button
+        {
+            Text = "OK",
+            DialogResult = WinForms.DialogResult.OK,
+            Location = new Point(230, 72),
+            Width = 90,
+        };
+
+        var cancel = new WinForms.Button
+        {
+            Text = "Cancel",
+            DialogResult = WinForms.DialogResult.Cancel,
+            Location = new Point(136, 72),
+            Width = 90,
+        };
+
+        form.Controls.Add(label);
+        form.Controls.Add(nud);
+        form.Controls.Add(ok);
+        form.Controls.Add(cancel);
+        form.AcceptButton = ok;
+        form.CancelButton = cancel;
+
+        if (form.ShowDialog() != WinForms.DialogResult.OK)
+            return;
+
+        _settingsService.SavePasteOnlyGraceMs((int)nud.Value);
+        SyncPasteOnlyGraceMenuChecks();
+    }
+
+    private void OnChangePasteMenuHotkeyClicked(object? sender, EventArgs e)
+    {
+        PasteMenuHotkey current = _settingsService.LoadPasteMenuHotkey();
+
+        // Drop the live hotkey while picking, otherwise pressing it in the dialog pops the paste menu instead
+        _suspendPasteMenuHotkey?.Invoke();
+
+        PasteMenuHotkey chosen = current;
+        using (var form = new Views.HotkeyCaptureForm(current))
+        {
+            if (form.ShowDialog() == WinForms.DialogResult.OK)
+                chosen = form.Hotkey;
+        }
+
+        bool applied = _applyPasteMenuHotkey?.Invoke(chosen) ?? false;
+        if (!applied && chosen != current)
+        {
+            WinForms.MessageBox.Show(
+                $"{chosen.Label} is already used by another app. Keeping {current.Label}.",
+                "Paste menu hotkey",
+                WinForms.MessageBoxButtons.OK,
+                WinForms.MessageBoxIcon.Warning);
+            _applyPasteMenuHotkey?.Invoke(current);
+            chosen = current;
+        }
+
+        _settingsService.SavePasteMenuHotkey(chosen);
+        if (_pasteMenuSubmenuRoot is not null)
+            _pasteMenuSubmenuRoot.Text = FormatPasteMenuLabel(chosen);
+        if (_pasteMenuHotkeyItem is not null)
+            _pasteMenuHotkeyItem.Text = FormatHotkeyItemLabel(chosen);
+    }
+
+    private void OnPasteMenuHistoryOnlyToggle(object? sender, EventArgs e)
+    {
+        if (_pasteMenuHistoryOnlyItem is null)
+            return;
+
+        bool next = !_pasteMenuHistoryOnlyItem.Checked;
+        _settingsService.SavePasteMenuHistoryOnly(next);
+        _pasteMenuHistoryOnlyItem.Checked = next;
+    }
+
+    private void OnPasteMenuModeClicked(object? sender, EventArgs e)
+    {
+        if (sender is not WinForms.ToolStripMenuItem { Tag: PasteMenuMode mode })
+            return;
+
+        _settingsService.SavePasteMenuMode(mode);
+        if (_pasteAndKeepItem is not null)
+            _pasteAndKeepItem.Checked = mode == PasteMenuMode.PasteAndKeep;
+        if (_pasteOnlyItem is not null)
+            _pasteOnlyItem.Checked = mode == PasteMenuMode.PasteOnly;
     }
 
     private WinForms.ToolStripMenuItem BuildShowInNotificationSubmenu()

@@ -12,13 +12,14 @@ Each **CliptSetup.exe** link points at a file attached to that version’s [GitH
 
 | Version | Date | Installer | Notes |
 |---------|------|-----------|-------|
-| **1.18.0** | 2026-12-03 | [**CliptSetup.exe**](https://github.com/john-cornell/clipt/releases/download/v1.18.0/CliptSetup.exe) | Group Sync: **Restore from sync…** brings back deleted groups or earlier versions (server keeps the last 50 per group); a wrong passphrase is refused at unlock; sync problems show on the Groups tab and one bad group no longer stops the rest. Needs the updated sync server |
+| **1.19.3** | 2026-12-09 | [**CliptSetup.exe**](https://github.com/john-cornell/clipt/releases/download/v1.19.3/CliptSetup.exe) | **Paste menu**: press **Win+Alt+V** in any app for a menu at the mouse with **History ▸** and one ▸ per saved group; pick a clip to paste it into the app you were in. Tray **Paste Menu** submenu: **Change Hotkey…** (press any combo with Ctrl/Alt/Shift/Win), **Show History Only (No Groups)**, **Layout** (Everything in Submenus / History at Top, Groups in Submenus / Everything on One Level), **Paste and Put on Clipboard** vs **Paste Only (Leave Clipboard Alone)** (pastes, then puts your previous clipboard back, history untouched), and how long Paste Only waits before putting it back (200 ms to 1.5 s presets or custom) |
 
 <details>
 <summary><strong>Previous releases</strong> (click to expand)</summary>
 
 | Version | Date | Installer | Notes |
 |---------|------|-----------|-------|
+| 1.18.0 | 2026-12-03 | [CliptSetup.exe](https://github.com/john-cornell/clipt/releases/download/v1.18.0/CliptSetup.exe) | Group Sync: **Restore from sync…** brings back deleted groups or earlier versions (server keeps the last 50 per group); a wrong passphrase is refused at unlock; sync problems show on the Groups tab and one bad group no longer stops the rest. Needs the updated sync server |
 | 1.17.0 | 2026-12-03 | [CliptSetup.exe](https://github.com/john-cornell/clipt/releases/download/v1.17.0/CliptSetup.exe) | **Edit** button on text clips in History and in saved groups: opens a dialog with the full text, saves only after you confirm, warns when the clip is on the clipboard now or when its formatting will be dropped (plain text only) |
 | 1.16.3 | 2026-09-09 | [CliptSetup.exe](https://github.com/john-cornell/clipt/releases/download/v1.16.3/CliptSetup.exe) | Fix: synced group clips showed their title as the content preview instead of the real text; existing groups are repaired on next launch |
 | 1.16.2 | 2026-09-09 | [CliptSetup.exe](https://github.com/john-cornell/clipt/releases/download/v1.16.2/CliptSetup.exe) | Fix: sync failed with "already started one or more requests" the second time you enabled or unlocked it |

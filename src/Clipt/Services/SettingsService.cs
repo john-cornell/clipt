@@ -35,6 +35,15 @@ public sealed class SettingsService : ISettingsService
     private const string LogLevelValueName = "LogLevel";
     private const string GroupSortModeValueName = "GroupSortMode";
     private const string GroupsUngroupedCollapsedValueName = "GroupsUngroupedCollapsed";
+    private const string PasteMenuHistoryOnlyValueName = "PasteMenuHistoryOnly";
+    private const string PasteMenuModeValueName = "PasteMenuMode";
+    private const string PasteMenuLayoutValueName = "PasteMenuLayout";
+    private const string PasteMenuHotkeyModifiersValueName = "PasteMenuHotkeyModifiers";
+    private const string PasteMenuHotkeyKeyValueName = "PasteMenuHotkeyKey";
+    private const string PasteOnlyGraceMsValueName = "PasteOnlyGraceMs";
+    public const int DefaultPasteOnlyGraceMs = 400;
+    public const int MinPasteOnlyGraceMs = 50;
+    public const int MaxPasteOnlyGraceMs = 10_000;
     private const int DefaultMaxHistoryEntries = 10;
     private const long DefaultMaxHistorySizeBytes = 100L * 1024 * 1024;
     private const long DefaultMaxClipboardFormatCaptureBytes = int.MaxValue;
@@ -667,6 +676,138 @@ public sealed class SettingsService : ISettingsService
     public bool LoadGroupsUngroupedCollapsed() => LoadBoolSetting(GroupsUngroupedCollapsedValueName, defaultValue: false);
 
     public void SaveGroupsUngroupedCollapsed(bool collapsed) => SaveBoolSetting(GroupsUngroupedCollapsedValueName, collapsed);
+
+    public bool LoadPasteMenuHistoryOnly() => LoadBoolSetting(PasteMenuHistoryOnlyValueName, defaultValue: false);
+
+    public void SavePasteMenuHistoryOnly(bool historyOnly) => SaveBoolSetting(PasteMenuHistoryOnlyValueName, historyOnly);
+
+    public PasteMenuMode LoadPasteMenuMode()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath);
+            if (key?.GetValue(PasteMenuModeValueName) is string value
+                && Enum.TryParse<PasteMenuMode>(value, ignoreCase: true, out var mode)
+                && Enum.IsDefined(mode))
+            {
+                return mode;
+            }
+        }
+        catch (System.Security.SecurityException) { }
+        catch (IOException) { }
+
+        return PasteMenuMode.PasteAndKeep;
+    }
+
+    public PasteMenuLayout LoadPasteMenuLayout()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath);
+            if (key?.GetValue(PasteMenuLayoutValueName) is string value
+                && Enum.TryParse<PasteMenuLayout>(value, ignoreCase: true, out var layout)
+                && Enum.IsDefined(layout))
+            {
+                return layout;
+            }
+        }
+        catch (System.Security.SecurityException) { }
+        catch (IOException) { }
+
+        return PasteMenuLayout.AllSubmenus;
+    }
+
+    public void SavePasteMenuLayout(PasteMenuLayout layout)
+    {
+        if (!Enum.IsDefined(layout))
+            layout = PasteMenuLayout.AllSubmenus;
+
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath);
+            key.SetValue(PasteMenuLayoutValueName, layout.ToString(), RegistryValueKind.String);
+        }
+        catch (System.Security.SecurityException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    public PasteMenuHotkey LoadPasteMenuHotkey()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath);
+            if (key?.GetValue(PasteMenuHotkeyModifiersValueName) is int modifiers
+                && key.GetValue(PasteMenuHotkeyKeyValueName) is int virtualKey)
+            {
+                var hotkey = new PasteMenuHotkey((uint)modifiers, (uint)virtualKey);
+                if (hotkey.IsValid)
+                    return hotkey;
+            }
+        }
+        catch (System.Security.SecurityException) { }
+        catch (IOException) { }
+
+        return PasteMenuHotkey.Default;
+    }
+
+    public void SavePasteMenuHotkey(PasteMenuHotkey hotkey)
+    {
+        ArgumentNullException.ThrowIfNull(hotkey);
+        if (!hotkey.IsValid)
+            hotkey = PasteMenuHotkey.Default;
+
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath);
+            key.SetValue(PasteMenuHotkeyModifiersValueName, (int)hotkey.Modifiers, RegistryValueKind.DWord);
+            key.SetValue(PasteMenuHotkeyKeyValueName, (int)hotkey.VirtualKey, RegistryValueKind.DWord);
+        }
+        catch (System.Security.SecurityException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    public int LoadPasteOnlyGraceMs()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath);
+            if (key?.GetValue(PasteOnlyGraceMsValueName) is int ms
+                && ms >= MinPasteOnlyGraceMs && ms <= MaxPasteOnlyGraceMs)
+            {
+                return ms;
+            }
+        }
+        catch (System.Security.SecurityException) { }
+        catch (IOException) { }
+
+        return DefaultPasteOnlyGraceMs;
+    }
+
+    public void SavePasteOnlyGraceMs(int milliseconds)
+    {
+        int clamped = Math.Clamp(milliseconds, MinPasteOnlyGraceMs, MaxPasteOnlyGraceMs);
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath);
+            key.SetValue(PasteOnlyGraceMsValueName, clamped, RegistryValueKind.DWord);
+        }
+        catch (System.Security.SecurityException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    public void SavePasteMenuMode(PasteMenuMode mode)
+    {
+        if (!Enum.IsDefined(mode))
+            mode = PasteMenuMode.PasteAndKeep;
+
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath);
+            key.SetValue(PasteMenuModeValueName, mode.ToString(), RegistryValueKind.String);
+        }
+        catch (System.Security.SecurityException) { }
+        catch (UnauthorizedAccessException) { }
+    }
 
     public (double Width, double Height) LoadTrayPopupSize()
     {

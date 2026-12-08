@@ -60,6 +60,23 @@ public interface ISettingsService
     bool LoadGroupsUngroupedCollapsed();
     void SaveGroupsUngroupedCollapsed(bool collapsed);
 
+    /// <summary>When true the hotkey paste menu lists history only, no saved groups.</summary>
+    bool LoadPasteMenuHistoryOnly();
+    void SavePasteMenuHistoryOnly(bool historyOnly);
+
+    PasteMenuMode LoadPasteMenuMode();
+    void SavePasteMenuMode(PasteMenuMode mode);
+
+    PasteMenuLayout LoadPasteMenuLayout();
+    void SavePasteMenuLayout(PasteMenuLayout layout);
+
+    PasteMenuHotkey LoadPasteMenuHotkey();
+    void SavePasteMenuHotkey(PasteMenuHotkey hotkey);
+
+    /// <summary>How long Paste Only waits after Ctrl+V before putting the old clipboard back.</summary>
+    int LoadPasteOnlyGraceMs();
+    void SavePasteOnlyGraceMs(int milliseconds);
+
     (double Width, double Height) LoadTrayPopupSize();
     void SaveTrayPopupSize(double width, double height);
 

@@ -178,8 +178,15 @@ public partial class App : Application
         _listenerService.Start();
         LogInfo("Clipboard listener started.");
 
+        var pasteMenuService = _serviceProvider.GetRequiredService<PasteMenuService>();
+        _listenerService.PasteMenuHotkeyPressed += (_, _) => pasteMenuService.Show();
+        ApplyPasteMenuHotkey(_settingsService.LoadPasteMenuHotkey());
+
         LogInfo("Initializing tray icon.");
         InitializeTray();
+        _trayIconService!.SetPasteMenuHotkeyHandlers(
+            _listenerService.UnregisterPasteMenuHotkey,
+            ApplyPasteMenuHotkey);
         LogInfo("Initializing tray popup.");
         InitializeTrayPopup();
 
@@ -198,6 +205,16 @@ public partial class App : Application
         _pluginsTabViewModel.Refresh();
 
         _listenerService.ClipboardChanged += OnClipboardChangedForTray;
+    }
+
+    private bool ApplyPasteMenuHotkey(PasteMenuHotkey hotkey)
+    {
+        bool registered = _listenerService!.RegisterPasteMenuHotkey(hotkey);
+        if (registered)
+            LogInfo($"Paste menu hotkey {hotkey.Label} registered.");
+        else
+            LogError($"Paste menu hotkey {hotkey.Label} is taken by another app; paste menu unavailable.");
+        return registered;
     }
 
     private void RegisterStartupExceptionHandlers()
@@ -715,6 +732,13 @@ public partial class App : Application
             sp.GetRequiredService<ITrayIconService>(),
             sp.GetRequiredService<IClipboardGroupService>(),
             sp.GetRequiredService<ICliptPluginHost>()));
+        services.AddSingleton<PasteMenuService>(sp => new PasteMenuService(
+            sp.GetRequiredService<IClipboardHistoryService>(),
+            sp.GetRequiredService<IClipboardGroupService>(),
+            sp.GetRequiredService<IClipboardService>(),
+            sp.GetRequiredService<ISettingsService>(),
+            sp.GetRequiredService<IAppLogger>(),
+            () => sp.GetRequiredService<ClipboardListenerService>().Hwnd));
         services.AddSingleton<PluginsTabViewModel>(sp => new PluginsTabViewModel(
             sp.GetRequiredService<IPluginRegistry>(),
             sp.GetRequiredService<IClipboardService>(),
